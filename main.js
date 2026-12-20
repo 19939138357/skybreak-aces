@@ -1,5 +1,5 @@
 import {world} from './world.js'
-import {Flight,levels,upgrades,limit,seedForDay} from './flight.js'
+import {Flight,levels,upgrades,limit,seedForDay,challengeHash,readChallenge} from './flight.js'
 import {mute,sound} from './audio.js'
 const $=id=>document.getElementById(id)
 const text=(id,s)=>{if($(id).textContent!==s)$(id).textContent=s}
@@ -16,7 +16,7 @@ try{
 }
 let g=null,paused=false,tx=0,ty=0,keys=new Set(),drag=null,seed,day,quiet=!!read('mute'),notice=0,damage=0
 const paints=[['烈焰红',0xe93726],['海岛蓝',0x137fd5],['薄荷绿',0x00ae84],['琥珀黄',0xff9b12]]
-let skin=read('paint')%paints.length
+let skin=Math.abs(Math.trunc(read('paint'))%paints.length)||0
 function paint(){
   const [name,color]=paints[skin]
   view.skin(color);$('paint').querySelector('i').style.background='#'+color.toString(16).padStart(6,'0')
@@ -33,9 +33,23 @@ function volume(){
 volume()
 $('audio').onclick=()=>{quiet=!quiet;volume();if(!quiet&&g&&!paused&&g.state==='fly')sound(g.boss?'boss':'start')}
 function clear(){keys.clear();drag=null}
-function close(){visible('shade',false);clear();document.activeElement.blur()}
+let rival=null
+function overlay(open){
+  visible('shade',open)
+  for(const id of ['home','tools','hud'])$(id).inert=open
+}
+function close(){overlay(false);clear();document.activeElement.blur()}
+function leaveInvitation(){
+  if(readChallenge(location.hash)){
+    try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
+  }
+  rival=null
+  close()
+}
 function menu(){
-  sound('pause');close();g=null;paused=false
+  if(g)leaveInvitation()
+  else close()
+  sound('pause');g=null;paused=false
   visible('home',true);visible('hud',false);visible('guide',true);visible('stop',false)
   visible('flash',false);text('best',read('best').toLocaleString())
 }
@@ -49,12 +63,27 @@ function modal(label,heading,html,actions,pick=false){
     btn.className=theme||'primary';btn.innerHTML=s;btn.onclick=onclick
     $('actions').append(btn)
   }
-  visible('shade',true);$('actions').firstChild.focus({preventScroll:true})
+  overlay(true);$('panel').scrollTop=0;$('actions').firstChild.focus({preventScroll:true})
 }
-function play(daily=false,replay=false){
+function invitation(){
+  const invite=readChallenge(location.hash)
+  if(!invite||g)return
+  const mode=invite.daily?'每日航线 · '+invite.seed:'普通航线'
+  modal('SKYBREAK  /  VS','同航线挑战',
+    mode+'<br>试试能否超过 <b class="points">'+invite.score.toLocaleString()+' 分</b>'+
+    '<p>拖动或按方向键穿环，对准敌机自动开火。红弹靠近时点翻滚或按空格反击。</p>',
+    [['接受挑战',()=>play(invite.daily,false,invite)],['返回机库',leaveInvitation,'dark']])
+}
+function play(daily=false,replay=false,invite=null){
   close()
-  if(!replay){day=seedForDay();seed=daily?day:Math.floor(Math.random()*4294967296)}
-  tx=ty=0;paused=false;damage=0
+  if(!replay){
+    seed=invite?.seed??(daily?seedForDay():Math.floor(Math.random()*4294967296))
+    day=daily?seed:null
+    rival=invite?.score??null
+  }
+  tx=ty=debt=0;paused=false;damage=0
+  visible('rival',rival!==null)
+  if(rival!==null)text('rival','目标 '+rival.toLocaleString())
   visible('home',false);visible('hud',true);visible('guide',false);visible('stop',true)
   document.querySelectorAll('.float').forEach(el=>el.remove())
   g=new Flight(seed,daily,signal)
@@ -69,16 +98,40 @@ function pause(){
 function resume(){
   close();paused=false;sound('start');if(g?.boss)sound('boss')
 }
+async function copyLink(){
+  const btn=$('share')
+  const url=(location.protocol==='https:'?location.origin+location.pathname:'https://jianli.saiguo.kdns.fr/skybreak/')+
+    challengeHash(seed,g.daily,g.score)
+  try{
+    await navigator.clipboard.writeText(url)
+    btn.textContent='已复制，可发给朋友'
+  }catch{
+    if(!btn.isConnected)return
+    const field=document.createElement('input')
+    field.id='link';field.readOnly=true;field.value=url
+    field.setAttribute('aria-label','手动复制挑战链接')
+    field.onfocus=()=>field.select()
+    btn.replaceWith('请手动复制挑战链接',field)
+    field.focus();field.select()
+  }
+}
 function finish(won){
   const key=g.daily?'daily.'+day:'best',best=read(key)
   const score=g.score
   save(key,Math.max(score,best));save('best',Math.max(score,read('best')))
-  const title=won?'制霸云海！':'战机坠落'
-  modal((g.daily?'DAILY · '+day:'STAGE 0'+(g.stage+1))+'  /  '+(won?'VICTORY':'GAME OVER'),title,
-  '<b style="font-size:1.7em">'+score.toLocaleString()+' 分</b><br>'+(score>best?'刷新纪录！':'最高分 '+best.toLocaleString())+
-  '<br><br>穿环 '+g.rings+'　击落 '+g.kills+'　最高连击 '+g.best+
-  (won?'':'<p>试试在红色炮弹接近时翻滚，把它反弹回去。</p>'),
+  const gap=score-rival
+  const title=rival===null?(won?'制霸云海！':'战机坠落'):
+    gap>0?'挑战成功！':gap===0?'同航线平分！':'差一点！'
+  const duel=rival===null?'':'<div class="duel">'+(gap===0?'再飞一次，打破平局':
+    gap>0?'领先 '+gap.toLocaleString()+' 分':'相差 '+(-gap).toLocaleString()+' 分，再试一次！')+'</div>'
+  const result=rival===null?(won?'VICTORY':'GAME OVER'):(won?'VS · CLEAR':'VS')
+  modal((g.daily?'DAILY · '+day:'STAGE 0'+(g.stage+1))+'  /  '+result,title,
+  '<b class="points">'+score.toLocaleString()+' 分</b><br>'+(score>best?'刷新纪录！':'最高分 '+best.toLocaleString())+duel+
+  '<div class="stats">穿环 '+g.rings+'　击落 '+g.kills+'　最高连击 '+g.best+'</div>'+
+  (won||duel?'':'<p>试试在红色炮弹接近时翻滚，把它反弹回去。</p>')+
+  '<div class="shareLine"><button id="share" aria-live="polite">复制挑战链接</button></div>',
   [['再飞一次',()=>play(g.daily,true)],['返回机库',menu,'dark']])
+  $('share').onclick=copyLink
 }
 function popup(s){text('popup',s);notice=2}
 function signal(kind,o){
@@ -125,7 +178,7 @@ addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return
   if(e.code==='Escape'||e.code==='KeyP'){
     if(e.repeat)return
-    if(!g)close();else if(paused)resume();else pause()
+    if(!g)leaveInvitation();else if(paused)resume();else pause()
     return
   }
   if(!$('shade').hidden)return
@@ -154,6 +207,11 @@ sky.onpointermove=e=>{
 sky.onlostpointercapture=e=>{if(e.pointerId===drag?.id)drag=null}
 function hud(dt){
   text('score',String(g.score).padStart(6,'0'))
+  if(rival!==null){
+    const diff=g.score-rival
+    $('rival').classList.toggle('ahead',diff>0)
+    text('rival',diff>0?'领先 '+diff.toLocaleString():diff===0?'已追平！':'目标 '+rival.toLocaleString())
+  }
   const health=g.hp+'/'+g.maxHp
   if($('hearts').dataset.hp!==health){
     $('hearts').dataset.hp=health
@@ -199,3 +257,5 @@ function animate(now){
 }
 if(matchMedia('(pointer:coarse),(max-width:760px)').matches)$('instructions').innerHTML='<span>拖动飞行</span><span>轻点翻滚反击</span>'
 menu();animate(last);visible('loading',false)
+invitation()
+addEventListener('hashchange',()=>{if(!g){close();invitation()}})

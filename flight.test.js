@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Flight, seedForDay, levels, upgrades } from './flight.js'
+import { Flight, seedForDay, levels, upgrades, challengeHash, readChallenge } from './flight.js'
 
 const dt = 1 / 90 // Same fixed simulation step as the browser.
 function step(g, frames = 1, x = 0, y = 0) {
@@ -35,6 +35,25 @@ test('daily route changes at UTC midnight and replays the same encounters', () =
   }
   assert.deepEqual(route(after), route(after))
   assert.notDeepEqual(route(before), route(after))
+})
+
+test('challenge links preserve the route, mode and target even after UTC midnight', () => {
+  for(const [seed,daily,score] of [[0,false,0],[4294967295,false,9999999],[20240229,true,90765]]){
+    const invite=readChallenge(challengeHash(seed,daily,score))
+    assert.deepEqual(invite,{seed,daily,score})
+    const a=new Flight(seed,daily),b=new Flight(invite.seed,invite.daily)
+    step(a,990,1,2);step(b,990,1,2)
+    assert.deepEqual(b.objects,a.objects)
+    assert.equal(b.score,a.score)
+  }
+})
+
+test('invalid dates, overflow, non-numbers and unknown invite versions are ignored', () => {
+  for(const hash of ['','#vs=1-d-20230229-22','#vs=1-d-20261325-1','#vs=1-d-1-0',
+    '#vs=1-n-4294967296-0','#vs=1-n-12-10000000','#vs=1-n-0--1','#vs=1-d-20261220-<img>',
+    '#vs=1-n-01-2','#vs=2-n-3-4','#vs=1-x-4-1','#vs=1-n-42-2.5','#vs=1-n-0-22&x=1']){
+    assert.equal(readChallenge(hash),null)
+  }
 })
 
 test('ring streaks multiply points up to 5x, misses break the streak, blue rings repair', () => {

@@ -10,6 +10,22 @@ export const upgrades=[
 ]
 export const limit=(v,m)=>Math.min(m,Math.max(-m,v))
 export const seedForDay=(d=new Date())=>+d.toISOString().slice(0,10).replaceAll('-','')
+// Versioned, human-readable invites. Only the route, mode and target travel
+// in the link. Friends compare scores locally, without a leaderboard.
+export function challengeHash(seed,daily,score){
+  return '#vs=1-'+(daily?'d':'n')+'-'+seed+'-'+score
+}
+export function readChallenge(hash){
+  const m=/^#vs=1-([dn])-(0|[1-9]\d{0,9})-(0|[1-9]\d{0,6})$/.exec(hash)
+  if(!m||+m[2]>0xffffffff)return null
+  const seed=+m[2],daily=m[1]==='d'
+  if(daily){
+    if(m[2].length!==8)return null
+    const date=new Date(Date.UTC(Math.floor(seed/10000),Math.floor(seed/100)%100-1,seed%100))
+    if(seedForDay(date)!==seed)return null
+  }
+  return {seed,daily,score:+m[3]}
+}
 export function rng(seed) {
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
