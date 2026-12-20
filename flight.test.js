@@ -199,3 +199,34 @@ for (const daily of [false, true]) {
     assert.deepEqual(events, ['level','boss','pick','level','boss','pick','level','boss','win'])
   })
 }
+
+test('each flagship warns once per volley and its preview matches the incoming fire', () => {
+  for(let stage=0;stage<3;stage++){
+    const cues=[],bursts=[]
+    const g=new Flight(99,false,(type,o)=>{
+      if(type==='charge')cues.push({age:o.age,points:o.charge})
+      if(type==='volley')bursts.push({age:o.age,x:o.x,y:o.y,z:o.z+4})
+    })
+    g.stage=stage;g.elapsed=32;g.safe=20
+    g.nextRing=g.nextWave=Infinity
+    for(let i=0;i<600&&bursts.length<2;i++){
+      const count=bursts.length
+      step(g)
+      if(bursts.length===count)continue
+      assert.equal(cues.length,bursts.length)
+      const shot=bursts.at(-1),cue=cues.at(-1)
+      assert.ok(shot.age-cue.age>=.53&&shot.age-cue.age<.57)
+      assert.equal(g.boss.charge,null)
+      const bullets=g.objects.filter(o=>o.type==='danger'&&o.age<=dt)
+      assert.equal(bullets.length,cue.points.length)
+      const duration=-shot.z/bullets[0].speed
+      for(const [i,o] of bullets.entries()){
+        const [x,y]=cue.points[i]
+        assert.ok(Math.hypot(shot.x+o.vx*duration-x,shot.y+o.vy*duration-y)<.1)
+      }
+    }
+    assert.deepEqual(cues.map(c=>c.points.length),[[3,3],[5,5],[7,12]][stage])
+    if(stage===1)assert.ok(cues[1].points.every(([,y])=>y===0))
+    if(stage===2)assert.ok(cues[1].points.every(([x,y])=>Math.abs(Math.hypot(x/4,y/3)-1)<1e-6))
+  }
+})

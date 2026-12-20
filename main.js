@@ -33,7 +33,7 @@ function volume(){
 volume()
 $('audio').onclick=()=>{quiet=!quiet;volume();if(!quiet&&g&&!paused&&g.state==='fly')sound(g.boss?'boss':'start')}
 function clear(){keys.clear();drag=null}
-let rival=null
+let rival=null,warning='',warningUntil=0
 function overlay(open){
   visible('shade',open)
   for(const id of ['home','tools','hud'])$(id).inert=open
@@ -81,7 +81,7 @@ function play(daily=false,replay=false,invite=null){
     day=daily?seed:null
     rival=invite?.score??null
   }
-  tx=ty=debt=0;paused=false;damage=0
+  tx=ty=debt=warningUntil=0;paused=false;damage=0
   visible('rival',rival!==null)
   if(rival!==null)text('rival','目标 '+rival.toLocaleString())
   visible('home',false);visible('hud',true);visible('guide',false);visible('stop',true)
@@ -138,6 +138,13 @@ function signal(kind,o){
   switch(kind){
     case 'level':popup('0'+(o+1)+'  /  '+levels[o]);break
     case 'boss':popup(['铁翼号','烈日号','暗星号'][g.stage]+' 来袭');sound('boss');break
+    case 'charge':{
+      const [x,y]=o.charge[0]
+      warning=o.charge.length===12?'环形弹幕，留在中心':Math.abs(x)>Math.abs(y)?'上下闪避，或翻滚反击':'左右闪避，或翻滚反击'
+      warningUntil=g.t+1.35
+      sound('charge',o.charge.length)
+      break
+    }
     case 'points':{
       const el=document.createElement('div')
       el.className='float';el.textContent='+'+o.gain
@@ -225,7 +232,8 @@ function hud(dt){
   visible('popup',notice>0);notice-=dt
   visible('flash',damage>0);damage-=dt
   text('bonus',g.boost>0?'火力增强  '+g.boost.toFixed(1)+'s':'')
-  const hint=g.t<5?'拖动或按方向键，穿过金环':g.t<9?'对准敌机自动射击':g.t<14?'红弹靠近时，翻滚反击！':g.boss&&g.boss.age<4?['咬住飞艇，躲避或反弹红弹','上下移动，避开横排炮火','环形弹幕中间有空隙'][g.stage]:''
+  const hint=g.t<5?'拖动或按方向键，穿过金环':g.t<9?'对准敌机自动射击':g.t<14?'红弹靠近时，翻滚反击！':
+    g.boss&&!g.boss.dead?(g.t<warningUntil?warning:g.boss.age<2?'看炮口亮光，预判弹幕':''):''
   visible('hint',!!hint);text('hint',hint)
   $('dodge').classList.toggle('busy',g.cool>0)
   $('dodge').lastChild.textContent=g.cool>0?g.cool.toFixed(1):'翻滚'

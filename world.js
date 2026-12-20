@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {islands} from './islands.js'
 import {player,enemy,boss} from './planes.js'
-import {rng} from './flight.js'
+import {rng,chargeTime} from './flight.js'
 const PI=Math.PI, tau=2*PI, {sin,cos}=Math
 const basic=color=>new T.MeshBasicMaterial({color})
 const mesh=(g,m)=>new T.Mesh(g,m)
@@ -77,7 +77,7 @@ export function world(canvas) {
  const gemGeo=new T.OctahedronGeometry(.35)
  const redGlow=amberGlow.clone();redGlow.color.setHex(0xff3a15)
  const dangerCore=basic(0xff2914)
- function create(o){
+ function create(o,stage){
    const g=new T.Group()
    if(o.type==='ring'){
      g.add(mesh(ringGeo,o.special?cyan:gold),mesh(ringTrim,light),mesh(disc,amberGlow))
@@ -88,7 +88,7 @@ export function world(canvas) {
      }
      const gem=mesh(gemGeo,o.special?cyan:gold);gem.scale.y=1.45;g.add(gem)
    }else if(o.type==='enemy'||o.type==='boss'){
-     const model=o.big?boss():enemy()
+     const model=o.big?boss(stage):enemy()
      model.rotation.y=PI;g.add(model)
    }else if(o.type==='danger'){
      const core=mesh(ball,dangerCore),glow=mesh(ball,redGlow),tip=mesh(ball,light)
@@ -101,6 +101,34 @@ export function world(canvas) {
    }
    scene.add(g)
    return g
+ }
+ // Three pooled draws for up to twelve warning lights. Show the shape in
+ // screen-aligned space in front of the flagship, independent of its bank.
+ const warning=[
+   new T.InstancedMesh(new T.RingGeometry(.24,.38,16),basic(0xb61d16),12),
+   new T.InstancedMesh(new T.RingGeometry(.205,.305,16),basic(0xffdc54),12),
+   new T.InstancedMesh(gemGeo,basic(0xfff4bd),12)
+ ]
+ for(const layer of warning){layer.frustumCulled=false;scene.add(layer)}
+ function telegraph(ship){
+   const points=ship?.charge&&!ship.dead?ship.charge:null
+   for(const layer of warning)layer.visible=!!points
+   if(!points)return
+   const progress=1-Math.max(0,(ship.fireAt-ship.age)/chargeTime)
+   const scale=.6+.42*progress+.11*sin(progress*PI*3)
+   const spread=.64+.26*progress
+   stamp.rotation.set(0,0,0)
+   for(let i=0;i<points.length;i++){
+     const [x,y]=points[i]
+     stamp.position.set(ship.x+x*spread,ship.y+y*spread,ship.z+5.75)
+     stamp.scale.setScalar(scale);stamp.updateMatrix()
+     warning[0].setMatrixAt(i,stamp.matrix)
+     stamp.position.z+=.03;stamp.updateMatrix()
+     warning[1].setMatrixAt(i,stamp.matrix)
+     stamp.scale.setScalar(.06+.14*progress);stamp.updateMatrix()
+     warning[2].setMatrixAt(i,stamp.matrix)
+   }
+   for(const layer of warning){layer.count=points.length;layer.instanceMatrix.needsUpdate=true}
  }
  const particles=new T.InstancedMesh(box,basic(0xffffff),420)
  particles.frustumCulled=false;scene.add(particles)
@@ -192,7 +220,7 @@ export function world(canvas) {
    }
    for(const o of game?.objects||[]){
      if(o.dead)continue
-     if(!planes.has(o))planes.set(o,create(o))
+     if(!planes.has(o))planes.set(o,create(o,stage))
      const g=planes.get(o);g.position.set(o.x,o.y,o.z)
      if(o.type==='ring'){g.rotation.z=time*.76;g.children[7].rotation.y=time*3}
      if(o.type==='boss'||o.type==='enemy'){
@@ -200,6 +228,7 @@ export function world(canvas) {
        g.children[0].userData.animate(time)
      }
    }
+   telegraph(game?.boss)
    let count=0
    for(let i=effects.length-1;i>=0;i--){
      const p=effects[i];p.age+=dt

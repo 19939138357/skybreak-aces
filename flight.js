@@ -30,6 +30,19 @@ export function rng(seed) {
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
 const range=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+// Offsets from the pilot at impact depth. The preview uses the planned
+// trigger time. Actual fire still uses the original fixed simulation tick.
+export const chargeTime=.55
+export function volleyPattern(stage,salvo,age){
+  const pattern=salvo%2===1?stage:0
+  const count=pattern===2?12:3+stage*2
+  const angle=pattern===1?0:age*.75
+  return Array.from({length:count},(_,i)=>{
+    const gap=(i-(count-1)/2)*2.3,a=i*Math.PI/6+age
+    return pattern===2?[Math.cos(a)*4,Math.sin(a)*3]:
+      [Math.cos(angle)*gap,Math.sin(angle)*gap]
+  })
+}
 export class Flight {
   constructor(seed,daily,send=()=>{}) {
     this.random=rng(seed); this.daily=daily; this.send=send
@@ -117,17 +130,12 @@ export class Flight {
   volley(o){
     // Ironwing uses rotating volleys. Sunburst alternates with a horizontal
     // wall. Darkstar leaves a narrow opening in a spiralling curtain.
-    const pattern=o.big?(o.salvo++%2===1?this.stage:0):0
-    const count=o.big?(pattern===2?12:3+this.stage*2):1
+    const layout=o.big?volleyPattern(this.stage,o.salvo++,o.age):[[0,0]]
+    o.charge=null
     const speed=(o.big?15:14)+this.stage*1.6
     const z=o.z+(o.big?4:.6)
     const duration=Math.max(.36,-z/speed)
-    for(let i=0;i<count;i++){
-      const angle=pattern===1?0:o.age*.75
-      const gap=(i-(count-1)/2)*2.3
-      const a=i*Math.PI/6+o.age
-      const x=pattern===2?Math.cos(a)*4:Math.cos(angle)*gap
-      const y=pattern===2?Math.sin(a)*3:Math.sin(angle)*gap
+    for(const [x,y] of layout){
       this.add('danger',o.x,o.y,z,{vx:(this.x-o.x+x)/duration,vy:(this.y-o.y+y)/duration,speed})
     }
     this.send('volley',o)
@@ -190,6 +198,10 @@ export class Flight {
           o.z+=dt*o.speed
           o.x=o.x0+Math.sin(o.age*1.6+o.phase)*1.65
           o.y=o.y0+Math.cos(o.phase+o.age*1.3)*1.45
+        }
+        if(o.big&&!o.charge&&o.fireAt-o.age<=chargeTime){
+          o.charge=volleyPattern(this.stage,o.salvo,o.fireAt)
+          this.send('charge',o)
         }
         if(o.age>=o.fireAt&&o.z<-10){
           this.volley(o);o.fireAt+=o.big?(1.65-this.stage*.24)*(o.hp<o.max*.45?.76:1):2.35

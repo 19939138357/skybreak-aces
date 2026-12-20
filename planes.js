@@ -222,7 +222,9 @@ export function enemy() {
   });
 }
 
-export function boss() {
+export function boss(stage=0) {
+  if(stage===1)return sunbarge();
+  if(stage===2)return nightfall();
   return build('leviathan',(b,l,g,rotor)=>{
     b.put(hull([
       [-4.76,0,0,.19,navy],[-4.615,.79,.741,.19,navy],[-4.154,1.448,1.325,.19,violet],
@@ -285,5 +287,94 @@ export function boss() {
         l.box(amber,2.066,.673,-1.827+j*.521,.05,.138,.288,0,.019,.23,m);
     }
     rotor(0,.19,4.882,1.196,orange,-.683);
+  });
+}
+
+// Sunbarge. A broad double wing, two turbine ducts and a brass sunburst
+// make a horizontal shape, matching the second flagship's wall of fire.
+function sunbarge(){
+  return build('sunbarge',(b,l,g,rotor)=>{
+    const coal=0x351f35, red=0xb93223, hot=0xff7225, brass=0xf6ae39, glow=0xffef85;
+    const body=hull([
+      [-4.6,0,0,0,brass],[-4.53,.8,.75,0,coal],[-4.24,1.08,1,0,red],
+      [-3.7,1.52,1.35,0,brass],[-3.51,1.62,1.43,0,red],
+      [-1.27,1.96,1.65,0,coal],[.31,1.97,1.68,0,brass],
+      [.6,1.84,1.62,0,red],[3.25,.85,.8,0,coal],[4.8,0,0,0]
+    ],false,16);
+    b.put(body,red,basis());
+    const upper=hull([[.05,2,.31,0,red],[2.56,1.36,.23,.34,brass],
+      [2.89,1.3,.21,.38,coal],[4.5,.96,.145,.71,red],
+      [6.23,.64,.12,1.12,cream],[6.6,.52,.091,1.31,hot],[7.55,0,0,2.08]],true,12);
+    const lower=hull([[0,1.54,.28,0,coal],[2.1,1.24,.216,-.09,red],[4.15,.81,.17,-.28,brass],
+      [4.41,.78,.15,-.3,coal],[5.56,.63,.115,-.75,red],[6.67,0,0,-1.56]],true,12);
+    // An armoured cabin, bright ports, and a polished engine in front.
+    b.egg(coal,0,-1.33,-.3,1.14,.82,2.67);
+    b.box(brass,0,-1.93,-.72,1.56,.18,2.22);
+    b.ring(brass,0,0,-4.45,1.08,.146);
+    b.ring(coal,0,0,-4.61,.82,.22);
+    b.ring(hot,0,0,-4.82,.59,.095);
+    l.egg(glow,0,0,-4.6,.49,.49,.34);
+    for(let i=0;i<12;i++){
+      const a=TAU*i/12;
+      b.box(i%2?brass:hot,0,1.56,0,.22,i%2?.74:1.22,.28,0,0,-.07,basis(0,0,-3.8,0,0,a));
+    }
+    for(const s of [-1,1]){
+      const m=basis(0,0,0,0,0,0,s);
+      b.put(upper,red,basis(0,.22,-.45,0,-.23),m);
+      b.put(lower,coal,basis(0,-.43,.48,0,-.35),m);
+      b.box(brass,5.25,.13,1.46,.19,2.95,.26,0,0,-.32,m);
+      b.egg(red,3.66,.13,-.57,1.05,1.05,2.34,0,0,0,m);
+      b.ring(coal,3.66,.13,-2.55,1.26,.3,0,0,0,1,1,m);
+      b.ring(brass,3.66,.13,-2.74,1.36,.16,0,0,0,1,1,m);
+      l.ring(glow,3.66,.13,-2.89,1.05,.053,0,0,0,1,1,m);
+      rotor(3.66*s,.13,-3.06,1.02,brass,s*.87);
+      b.egg(hot,3.66,.13,-3.09,.28,.28,.41,0,0,0,m);
+      b.box(red,1.03,.12,2.37,.29,3.33,1.32,.21,0,-.4,m);
+      for(let j=0;j<4;j++)l.box(glow,1.06,-1.58,-1.8+j*.62,.08,.21,.32,0,0,0,m);
+      for(let j=0;j<2;j++){
+        const x=2.06+3.5*j;
+        b.egg(coal,x,-.32,-.35,.47,.57,1.46,0,0,0,m);
+        b.ring(brass,x,-.32,-1.72,.4,.108,0,0,0,1,1,m);
+        l.egg(hot,x,-.32,-1.79,.28,.28,.18,0,0,0,m);
+      }
+    }
+  });
+}
+
+// Nightfall. The violet vanes enclose an empty annulus so the player can
+// see through the ship. Each vane marks one emitter in the circular salvo.
+function nightfall(){
+  return build('nightfall',(b,l,g,rotor)=>{
+    const shell=0x201c45, slate=0x49347f, purple=0x924dce, edge=0xd78eff, plasma=0x78ffff;
+    b.put(hull([[-4.5,0,0,0,slate],[-4.36,.78,.78,0,shell],[-3.28,1.37,1.37,0,purple],
+      [-3.05,1.55,1.55,0,shell],[-1.26,1.82,1.82,0,slate],[.6,1.72,1.72,0,shell],
+      [2.6,.96,.96,0,purple],[3.08,.73,.73,0,shell],[4.76,0,0,0]],false,12),shell,basis());
+    b.ring(slate,0,0,.2,3.33,.39);
+    b.ring(shell,0,0,-.04,3.26,.31);
+    l.ring(edge,0,0,-.38,3.24,.067);
+    b.ring(slate,0,0,-4.37,1.1,.16);
+    l.ring(plasma,0,0,-4.53,.93,.06);
+    b.egg(shell,0,0,-4.47,.88,.88,.57);
+    l.egg(0xe149f4,0,0,-5,.53,.53,.28);
+    l.egg(0xffefef,0,0,-5.22,.16,.41,.14);
+    const blade=hull([[1.29,1.56,.34,0,shell],[2.15,1.12,.22,.17,purple],
+      [2.44,.88,.18,.2,slate],[3.35,.81,.15,.08,shell],[3.8,.66,.13,-.01,purple],
+      [4.53,0,0,-.42]],true,8);
+    for(let j=0;j<12;j++){
+      const a=TAU*j/12,m=basis(0,0,0,0,0,a);
+      if(j%2===0)b.put(blade,slate,basis(0,0,.21,0,-.075,.02),m);
+      b.egg(slate,3.26,0,-.79,.4,.4,1.37,0,0,0,m);
+      b.ring(shell,3.26,0,-2.07,.29,.113,0,0,0,1,1,m);
+      l.egg(j%2?plasma:edge,3.26,0,-2.13,.18,.18,.21,0,0,0,m);
+    }
+    for(const s of [-1,1]){
+      const m=basis(0,0,0,0,0,0,s);
+      b.put(blade,slate,basis(.5,0,.94,0,-.16,0,1.32,.94,.83),m);
+      b.egg(shell,5.32,0,-.12,.84,.89,1.88,0,0,0,m);
+      b.ring(purple,5.32,0,-1.73,.95,.17,0,0,0,1,1,m);
+      l.ring(plasma,5.32,0,-1.94,.77,.05,0,0,0,1,1,m);
+      rotor(5.32*s,0,-2.08,.76,edge,s*.95);
+      b.egg(slate,5.32,0,-2.11,.26,.26,.39,0,0,0,m);
+    }
   });
 }

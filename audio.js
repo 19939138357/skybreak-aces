@@ -138,6 +138,12 @@ export function sound(name,n=0){
   if(!ctx)return
   const t=ctx.currentTime
   switch(name){
+    case 'charge':{
+      const pitch=n===12?71:n===5?66:62
+      note(t,hz(pitch),.35,.064,'triangle',hz(pitch+12),master,.11)
+      pluck(t+.28,pitch+7,.19,.055)
+      break
+    }
     case 'shot':
       if(t-lastShot<.076)return
       lastShot=t
